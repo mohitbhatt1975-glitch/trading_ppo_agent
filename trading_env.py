@@ -1,160 +1,175 @@
 # ============================================================
-# trading_env.py — FINAL VERSION (never change again)
+# trading_env.py — Gymnasium environment for the PPO bots
+#
+# One episode = one stock over a window of trading days (training picks a
+# random stock and a random 1-year window each episode; a backtest walks one
+# stock's full history).
+#
+#   Actions : 0 = HOLD / WAIT, 1 = BUY (all-in), 2 = SELL (all-out)
+#   Timing  : decision on day t's close, filled at day t+1's open
+#   Money   : whole shares only, TRANSACTION_COST charged on buy and sell
+#   Reward  : 100 × (r − RISK_AVERSION × r²), r = daily log change in portfolio
+#             value (cash + shares × close). The r² term penalises volatility,
+#             so the bot learns to sit out turbulent stretches.
 # ============================================================
 
 import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 
+from config import INITIAL_CAPITAL, RISK_AVERSION, TRANSACTION_COST
+from data import FEATURE_COLUMNS
+
+HOLD, BUY, SELL = 0, 1, 2
+ACTION_NAMES = {HOLD: "HOLD", BUY: "BUY", SELL: "SELL"}
+POSITION_FEATURES = 3   # holding flag, unrealised return, days held
+
+
 class TradingEnv(gym.Env):
+    metadata = {"render_modes": []}
 
-    def __init__(self, df, initial_balance=100000):
-        super(TradingEnv, self).__init__()
+    def __init__(self, data, initial_balance=INITIAL_CAPITAL,
+                 transaction_cost=TRANSACTION_COST, episode_length=None,
+                 risk_aversion=RISK_AVERSION):
+        """data: one feature DataFrame (from data.build_features) or a dict
+        {ticker: DataFrame}. episode_length=None runs the whole series."""
+        super().__init__()
+        frames = data if isinstance(data, dict) else {"": data}
+        self.series = [
+            {
+                "ticker": ticker,
+                "dates": df.index,
+                "features": df[FEATURE_COLUMNS].to_numpy(np.float32),
+                "open": df["Open"].to_numpy(np.float64),
+                "close": df["Close"].to_numpy(np.float64),
+            }
+            for ticker, df in frames.items() if len(df) >= 2
+        ]
+        if not self.series:
+            raise ValueError("TradingEnv needs at least one price series with 2+ rows")
 
-        self.df              = df.reset_index(drop=True)
-        self.initial_balance = initial_balance
-        self.transaction_cost = 0.001  # 0.1% brokerage
+        self.initial_balance = float(initial_balance)
+        self.transaction_cost = transaction_cost
+        self.episode_length = episode_length
+        self.risk_aversion = risk_aversion
 
-        self.action_space      = spaces.Discrete(3)
+        self.action_space = spaces.Discrete(3)
         self.observation_space = spaces.Box(
-            low=-np.inf, high=np.inf, shape=(8,), dtype=np.float32
+            low=-10, high=10, shape=(len(FEATURE_COLUMNS) + POSITION_FEATURES,), dtype=np.float32
         )
 
+    # --------------------------------------------------------
     def reset(self, seed=None, options=None):
-        self.balance         = self.initial_balance
-        self.position_value  = 0.0
-        self.entry_price     = 0.0
-        self.current_step    = 0
-        self.total_profit    = 0.0
-        self.trade_history   = []
-        self.holding         = False
-        self.hold_days       = 0
-        self.trade_count     = 0
-
-        return self._get_observation(), {}
-
-    def _get_observation(self):
-        row = self.df.iloc[self.current_step]
-        obs = np.array([
-            float(row["Close"])  / 10000,
-            float(row["MA20"])   / 10000,
-            float(row["MA50"])   / 10000,
-            float(row["MA200"])  / 10000,
-            float(row["RSI"])    / 100,
-            float(row["Volume"]) / 1e8,
-            self.balance         / self.initial_balance,
-            float(self.holding)
-        ], dtype=np.float32)
-        return obs
-
-    def step(self, action):
-        row           = self.df.iloc[self.current_step]
-        current_price = float(row["Close"])
-        reward        = 0.0
-        done          = False
-
-        # --- BUY ---
-        if action == 1 and not self.holding and self.balance > 0:
-            invest_amount        = self.balance * 0.95
-            brokerage            = invest_amount * self.transaction_cost
-            self.position_value  = invest_amount - brokerage
-            self.balance        -= invest_amount
-            self.entry_price     = current_price
-            self.holding         = True
-            self.hold_days       = 0
-            self.trade_count    += 1
-            reward               = 0.0  # neutral on entry
-
-        # --- SELL ---
-        elif action == 2 and self.holding:
-            pct_change   = (current_price - self.entry_price) / self.entry_price
-            gross_value  = self.position_value * (1 + pct_change)
-            brokerage    = gross_value * self.transaction_cost
-            sell_value   = gross_value - brokerage
-            profit       = sell_value - self.position_value
-
-            # Reward shaping — asymmetric
-            # Rewards small gains too, not just big ones
-            if pct_change >= 0.05:       # 5%+ gain
-                reward = pct_change * 100
-            elif pct_change >= 0.02:     # 2-5% gain
-                reward = pct_change * 60
-            elif pct_change >= 0.005:    # 0.5-2% gain
-                reward = pct_change * 30
-            elif pct_change >= 0:        # tiny gain
-                reward = pct_change * 10
-            elif pct_change >= -0.02:    # small loss
-                reward = pct_change * 50
-            elif pct_change >= -0.05:    # medium loss
-                reward = pct_change * 100
-            else:                        # big loss
-                reward = pct_change * 150
-
-            self.balance      += sell_value
-            self.total_profit += profit
-            self.holding       = False
-            self.hold_days     = 0
-
-            self.trade_history.append({
-                "entry_price" : round(self.entry_price, 2),
-                "exit_price"  : round(current_price, 2),
-                "profit"      : round(profit, 2),
-                "pct_return"  : round(pct_change * 100, 2)
-            })
-
-            self.position_value = 0.0
-            self.entry_price    = 0.0
-
-        # --- HOLD ---
-        elif action == 0:
-            if self.holding:
-                self.hold_days += 1
-                if self.current_step > 0:
-                    prev_price = float(self.df.iloc[self.current_step - 1]["Close"])
-                    pct_move   = (current_price - prev_price) / prev_price
-                    # Reward holding in uptrend, punish in downtrend
-                    reward     = pct_move * 10
-                # Punish holding too long without selling
-                if self.hold_days > 30:
-                    reward -= 0.05
-            else:
-                # CRITICAL FIX — punish not trading
-                # Bot must learn that opportunity cost is real
-                reward = -0.02
-
-        # Next day
-        self.current_step += 1
-
-        # End of data — force sell
-        if self.current_step >= len(self.df) - 1:
-            done = True
-            if self.holding:
-                final_price     = float(self.df.iloc[-1]["Close"])
-                pct_change      = (final_price - self.entry_price) / self.entry_price
-                gross_value     = self.position_value * (1 + pct_change)
-                brokerage       = gross_value * self.transaction_cost
-                sell_value      = gross_value - brokerage
-                profit          = sell_value - self.position_value
-                self.balance   += sell_value
-                self.total_profit += profit
-                self.holding    = False
-
-        # Portfolio value
-        if self.holding:
-            cp   = float(self.df.iloc[min(self.current_step, len(self.df)-1)]["Close"])
-            pct  = (cp - self.entry_price) / self.entry_price
-            pval = self.position_value * (1 + pct)
-            portfolio_value = self.balance + pval
+        super().reset(seed=seed)
+        if len(self.series) == 1:
+            self.s = self.series[0]
         else:
-            portfolio_value = self.balance
+            self.s = self.series[int(self.np_random.integers(len(self.series)))]
 
-        obs  = self._get_observation()
-        info = {
-            "total_profit"    : self.total_profit,
-            "balance"         : self.balance,
-            "portfolio_value" : portfolio_value,
-            "step"            : self.current_step,
-            "trade_count"     : self.trade_count
+        n = len(self.s["close"])
+        if self.episode_length and n > self.episode_length + 1:
+            self.start = int(self.np_random.integers(0, n - self.episode_length - 1))
+            self.end = self.start + self.episode_length
+        else:
+            self.start, self.end = 0, n - 1
+
+        self.t = self.start
+        self.cash = self.initial_balance
+        self.shares = 0
+        self.cost_basis = 0.0      # ₹ paid for the open position, brokerage included
+        self.entry_price = 0.0
+        self.entry_index = None
+        self.trades = []           # closed trades only
+        self.trade_count = 0       # number of buys
+        return self._obs(), self._info()
+
+    # --------------------------------------------------------
+    def step(self, action):
+        action = int(action)
+        prev_value = self.portfolio_value()
+        nxt = self.t + 1
+        fill = self.s["open"][nxt]
+        event = None
+
+        if action == BUY and self.shares == 0:
+            qty = int(self.cash // (fill * (1 + self.transaction_cost)))
+            if qty > 0:
+                cost = qty * fill * (1 + self.transaction_cost)
+                self.cash -= cost
+                self.shares = qty
+                self.cost_basis = cost
+                self.entry_price = fill
+                self.entry_index = nxt
+                self.trade_count += 1
+                event = "BUY"
+
+        elif action == SELL and self.shares > 0:
+            proceeds = self.shares * fill * (1 - self.transaction_cost)
+            pnl = proceeds - self.cost_basis
+            entry_date, exit_date = self.s["dates"][self.entry_index], self.s["dates"][nxt]
+            self.trades.append({
+                "entry_date": entry_date,
+                "entry_price": self.entry_price,
+                "exit_date": exit_date,
+                "exit_price": fill,
+                "shares": self.shares,
+                "invested": self.cost_basis,
+                "proceeds": proceeds,
+                "pnl": pnl,
+                "return_pct": pnl / self.cost_basis * 100,
+                "days_held": (exit_date - entry_date).days,
+            })
+            self.cash += proceeds
+            self.shares = 0
+            self.cost_basis = 0.0
+            self.entry_price = 0.0
+            self.entry_index = None
+            event = "SELL"
+
+        self.t = nxt
+        value = self.portfolio_value()
+        log_return = np.log(value / prev_value)
+        reward = float((log_return - self.risk_aversion * log_return ** 2) * 100)
+        truncated = self.t >= self.end          # end of window, not a true terminal state
+        return self._obs(), reward, False, truncated, self._info(event, fill if event else None)
+
+    # --------------------------------------------------------
+    def portfolio_value(self):
+        return self.cash + self.shares * self.s["close"][self.t]
+
+    def open_position(self):
+        """Mark-to-market details of the open position, or None."""
+        if not self.shares:
+            return None
+        price = self.s["close"][self.t]
+        return {
+            "entry_date": self.s["dates"][self.entry_index],
+            "entry_price": self.entry_price,
+            "shares": self.shares,
+            "invested": self.cost_basis,
+            "market_value": self.shares * price,
+            "unrealised_pnl": self.shares * price - self.cost_basis,
         }
 
-        return obs, reward, done, False, info
+    def _obs(self):
+        if self.shares:
+            unrealised = self.shares * self.s["close"][self.t] / self.cost_basis - 1
+            days_held = (self.t - self.entry_index) / 50
+        else:
+            unrealised, days_held = 0.0, 0.0
+        position = np.array([1.0 if self.shares else 0.0,
+                             np.clip(unrealised * 5, -5, 5),
+                             min(days_held, 2.0)], dtype=np.float32)
+        return np.concatenate([self.s["features"][self.t], position])
+
+    def _info(self, event=None, fill_price=None):
+        return {
+            "date": self.s["dates"][self.t],
+            "close": self.s["close"][self.t],
+            "event": event,
+            "fill_price": fill_price,
+            "shares": self.shares,
+            "cash": self.cash,
+            "portfolio_value": self.portfolio_value(),
+            "trade_count": self.trade_count,
+        }
