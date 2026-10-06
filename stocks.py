@@ -1,3 +1,15 @@
+# ============================================================
+# stocks.py — The three stock universes (one per bot)
+#   Bot 1 → V40_STOCKS      Bot 2 → V40NEXT_STOCKS      Bot 3 → V200_STOCKS
+#
+# Symbols are Yahoo Finance NSE tickers. Corrected Oct 2026 (old → new):
+#   ASIANPAINTS→ASIANPAINT, KAJARIACERA→KAJARIACER, ERISLIFE→ERIS (typos)
+#   TATAMOTORS→TMPV (demerger), MCDOWELL-N→UNITDSPR, LTIM→LTM (renamed)
+#   WEBSOL→WEBELSOLAR, VIKRAMSOLAR→VIKRAMSOLR, TENNECO→TENNIND,
+#   SRILOTUS→LOTUSDEV, HIMADRI→HSCL, CPCL→CHENNPETRO, BIRLASOFT→BSOFT,
+#   GEPOWER→GVPIL (actual NSE symbols)
+# ============================================================
+
 V40_STOCKS = [
     "LT.NS", "RELIANCE.NS", "SBIN.NS", "HDFCBANK.NS", "ICICIBANK.NS",
     "AXISBANK.NS", "KOTAKBANK.NS", "HCLTECH.NS", "INFY.NS", "TCS.NS",
@@ -6,29 +18,29 @@ V40_STOCKS = [
     "PGHH.NS", "PIDILITIND.NS", "COLPAL.NS", "DABUR.NS", "GILLETTE.NS",
     "MARICO.NS", "ITC.NS", "TITAN.NS", "PAGEIND.NS", "BATAINDIA.NS",
     "HAVELLS.NS", "VOLTAS.NS", "GLAXO.NS", "ABBOTINDIA.NS", "PFIZER.NS",
-    "SANOFI.NS", "MARUTI.NS", "ASIANPAINTS.NS", "BERGEPAINT.NS", "BAJAJ-AUTO.NS"
+    "SANOFI.NS", "MARUTI.NS", "ASIANPAINT.NS", "BERGEPAINT.NS", "BAJAJ-AUTO.NS"
 ]
 
 V40NEXT_STOCKS = [
     "CDSL.NS", "BSE.NS", "JIOFIN.NS", "ANGELONE.NS", "CAMS.NS",
     "BAJAJHFL.NS", "MCX.NS", "ULTRACEMCO.NS", "ACC.NS", "TEAMLEASE.NS",
-    "QUESS.NS", "ASTRAZEN.NS", "CIPLA.NS", "ERISLIFE.NS", "LALPATHLAB.NS",
+    "QUESS.NS", "ASTRAZEN.NS", "CIPLA.NS", "ERIS.NS", "LALPATHLAB.NS",
     "APOLLOHOSP.NS", "MEDANTA.NS", "FORTIS.NS", "ADANIPORTS.NS", "JSWINFRA.NS",
-    "AWL.NS", "GODREJCP.NS", "DIXON.NS", "KAJARIACERA.NS", "HONAUT.NS",
+    "AWL.NS", "GODREJCP.NS", "DIXON.NS", "KAJARIACER.NS", "HONAUT.NS",
     "DMART.NS", "RELAXO.NS", "BLUESTARCO.NS","EICHERMOT.NS",
-    "MRF.NS", "TATAMOTORS.NS", "HYUNDAI.NS", "INDHOTEL.NS", "ITCHOTELS.NS",
-    "MCDOWELL-N.NS", "RADICO.NS", "VBL.NS", "UBL.NS", "M&M.NS"
+    "MRF.NS", "TMPV.NS", "HYUNDAI.NS", "INDHOTEL.NS", "ITCHOTELS.NS",
+    "UNITDSPR.NS", "RADICO.NS", "VBL.NS", "UBL.NS", "M&M.NS"
 ]
 
 V200_STOCKS = [
     "ZENSARTECH.NS",
-    "WEBSOL.NS",
+    "WEBELSOLAR.NS",
     "WAAREERTL.NS",
     "WAAREEENER.NS",
     "VSTIND.NS",
     "VOLTAMP.NS",
     "VINATIORGA.NS",
-    "VIKRAMSOLAR.NS",
+    "VIKRAMSOLR.NS",
     "VESUVIUS.NS",
     "MANYAVAR.NS",
     "WABAG.NS",
@@ -38,7 +50,7 @@ V200_STOCKS = [
     "TRAVELFOOD.NS",
     "TIPSMUSIC.NS",
     "BBTC.NS",
-    "TENNECO.NS",
+    "TENNIND.NS",
     "TECHM.NS",
     "TDPOWERSYS.NS",
     "TCS.NS",
@@ -50,7 +62,7 @@ V200_STOCKS = [
     "SUPREMEIND.NS",
     "SUNPHARMA.NS",
     "SUMICHEM.NS",
-    "SRILOTUS.NS",
+    "LOTUSDEV.NS",
     "SOLARINDS.NS",
     "SKFINDIA.NS",
     "SIYSIL.NS",
@@ -85,7 +97,7 @@ V200_STOCKS = [
     "MSUMI.NS",
     "MAZDOCK.NS",
     "MARICO.NS",
-    "LTIM.NS",
+    "LTM.NS",
     "LICI.NS",
     "LTTS.NS",
     "KSB.NS",
@@ -108,7 +120,7 @@ V200_STOCKS = [
     "HAL.NS",
     "HINDCOPPER.NS",
     "HINDUNILVR.NS",
-    "HIMADRI.NS",
+    "HSCL.NS",
     "HEROMOTOCO.NS",
     "HDFCAMC.NS",
     "HCLTECH.NS",
@@ -120,7 +132,7 @@ V200_STOCKS = [
     "GLENMARK.NS",
     "GLAXO.NS",
     "GILLETTE.NS",
-    "GEPOWER.NS",
+    "GVPIL.NS",
     "GRSE.NS",
     "GABRIEL.NS",
     "FORCEMOT.NS",
@@ -153,13 +165,13 @@ V200_STOCKS = [
     "CASTROLIND.NS",
     "CAPLIPOINT.NS",
     "CAMS.NS",
-    "CPCL.NS",
+    "CHENNPETRO.NS",
     "CDSL.NS",
     "BSE.NS",
     "BLUESTARCO.NS",
     "BLUEJET.NS",
     "BLS.NS",
-    "BIRLASOFT.NS",
+    "BSOFT.NS",
     "BEL.NS",
     "BERGEPAINT.NS",
     "BAYERCROP.NS",
@@ -180,6 +192,7 @@ V200_STOCKS = [
     "ABB.NS",
     "3MINDIA.NS"
 ]
+# High-priced stocks excluded from all bots
 REMOVE_STOCKS = {
     "MRF.NS",
     "PAGEIND.NS",
@@ -202,7 +215,5 @@ V40_STOCKS = [s for s in V40_STOCKS if s not in REMOVE_STOCKS]
 V40NEXT_STOCKS = [s for s in V40NEXT_STOCKS if s not in REMOVE_STOCKS]
 V200_STOCKS = [s for s in V200_STOCKS if s not in REMOVE_STOCKS]
 
-# Combined universe
+# Combined universe — sorted so the dashboard list order is stable
 ALL_STOCKS = sorted(set(V40_STOCKS + V40NEXT_STOCKS + V200_STOCKS))
-# Combined universe — all stocks for universal bot
-ALL_STOCKS = list(set(V40_STOCKS + V40NEXT_STOCKS + V200_STOCKS))

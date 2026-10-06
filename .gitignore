@@ -13,3 +13,8 @@ venv/
 # Large data files (optional)
 *.csv
 data/
+
+# Downloaded data, training checkpoints and logs
+cache/
+models/checkpoints/
+logs/

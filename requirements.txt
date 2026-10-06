@@ -1,0 +1,11 @@
+stable-baselines3>=2.8
+gymnasium>=1.2
+torch>=2.5
+numpy>=2.0
+pandas>=2.2
+yfinance>=1.4
+streamlit>=1.50
+plotly>=6.0
+requests>=2.32
+anthropic>=1.11
+pydantic>=2.10
